@@ -21,7 +21,6 @@
   const DT = 0.002, CLEAR_TIME = 20, FAIL_ANGLE = 1.4;
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   const maxTorque = lv => lv.authority * lv.mass * lv.g * lv.L / 2;
-  const lambda = lv => Math.sqrt(3 * lv.g / (2 * lv.L));
   const recoverAngle = lv => lv.authority >= 1 ? FAIL_ANGLE : Math.asin(lv.authority);
 
   // 피벗 기준 관성 모멘트. MuJoCo 의 capsule(원기둥 + 양끝 반구)과 같은 식이라 mL²/3 보다 조금 크다.
@@ -32,13 +31,39 @@
       + lv.mass * L * L / 4;
   }
 
+  // 넘어지는 지수 λ = sqrt(mg(L/2)/I). 1/λ 가 넘어지는 시간 상수다.
+  const lambda = lv => Math.sqrt(lv.mass * lv.g * lv.L / 2 / inertia(lv));
+  const accel = (lv, I, th, om, torque) => (lv.mass * lv.g * lv.L / 2 * Math.sin(th) + torque - lv.damping * om) / I;
+  const energy = (lv, I, th, om) => I * om * om / 2 + lv.mass * lv.g * lv.L / 2 * Math.cos(th);
+
+  // MuJoCo 의 RK4 와 같은 순서 (게임의 적분기)
+  function rk4(lv, I, th, om, u) {
+    const h = DT / 2, a1 = accel(lv, I, th, om, u);
+    const v2 = om + h * a1, a2 = accel(lv, I, th + h * om, v2, u);
+    const v3 = om + h * a2, a3 = accel(lv, I, th + h * v2, v3, u);
+    const v4 = om + DT * a3, a4 = accel(lv, I, th + DT * v3, v4, u);
+    return [th + DT / 6 * (om + 2 * v2 + 2 * v3 + v4), om + DT / 6 * (a1 + 2 * a2 + 2 * a3 + a4)];
+  }
+  // MuJoCo 기본 적분기: semi-implicit Euler, 감쇠 항만 implicit (에너지 비교 실험용)
+  function euler(lv, I, th, om, u) {
+    om += DT * accel(lv, I, th, om, u) * I / (I + DT * lv.damping);
+    return [th + DT * om, om];
+  }
+
   class Game {
     constructor(random = Math.random) { this.random = random; this.autopilot = false; this.load(0); }
 
+    get residual() { return this.dE - (this.Wmotor - this.Wdamp + this.Wpush); }
+
     load(i) {
       this.level = clamp(i, 0, LEVELS.length - 1);
-      this.lv = LEVELS[this.level];
-      this.I = inertia(this.lv);
+      this.use(LEVELS[this.level]);
+    }
+
+    use(lv) {
+      this.lv = lv;
+      this.I = inertia(lv);
+      this.lam = lambda(lv);
       this.reset();
     }
 
@@ -46,6 +71,11 @@
       this.theta = this.random() < 0.5 ? this.lv.tilt0 : -this.lv.tilt0;
       this.omega = 0;
       this.time = 0;
+      // 일-에너지 장부: ΔE = W_motor - W_damp + W_push
+      this.E0 = energy(this.lv, this.I, this.theta, 0);
+      this.dE = this.Wmotor = this.Wdamp = this.Wpush = 0;
+      this.trail = [];
+      this.tick = 0;
       this.survive = 0;
       this.fallen = this.cleared = false;
       this.applied = 0;
@@ -61,18 +91,23 @@
     }
 
     pdTorque() {
-      const lv = this.lv, I = lv.mass * lv.L * lv.L / 3, lam = lambda(lv);
+      const lv = this.lv, I = this.I, lam = this.lam;
       const ld = Math.min(lam * lv.delay, 1);
       return -(3 - 1.5 * ld) * I * lam * lam * this.theta - (1.6 - 0.4 * ld) * I * lam * this.omega;
     }
 
-    // MuJoCo 기본 적분기와 동일: semi-implicit Euler, 감쇠 항만 implicit
     integrate(torque) {
-      const lv = this.lv;
-      const f = lv.mass * lv.g * lv.L / 2 * Math.sin(this.theta) + torque - lv.damping * this.omega;
-      this.omega += DT * f / (this.I + DT * lv.damping);
-      this.theta += DT * this.omega;
+      const w0 = this.omega;
+      [this.theta, this.omega] = rk4(this.lv, this.I, this.theta, w0, torque);
       this.time += DT;
+      if (this.fallen) return;
+      this.Wmotor += torque * (w0 + this.omega) / 2 * DT;
+      this.Wdamp += this.lv.damping * (w0 * w0 + this.omega * this.omega) / 2 * DT;
+      this.dE = energy(this.lv, this.I, this.theta, this.omega) - this.E0;
+      if (++this.tick % 5 === 0) {
+        this.trail.push([this.theta, this.omega]);
+        if (this.trail.length > 600) this.trail.shift();
+      }
     }
 
     step(input) {
@@ -84,7 +119,9 @@
 
       if (!this.fallen && this.time >= this.nextKick) {
         this.kickDir = this.random() < 0.5 ? 1 : -1;
+        const before = this.omega;
         this.omega += this.kickDir * lv.kick;
+        this.Wpush += this.I * (this.omega * this.omega - before * before) / 2;
         this.kickAt = this.time;
         this.scheduleKick();
       }
@@ -101,6 +138,6 @@
     }
   }
 
-  const api = { LEVELS, DT, CLEAR_TIME, FAIL_ANGLE, maxTorque, lambda, recoverAngle, inertia, Game };
+  const api = { LEVELS, DT, CLEAR_TIME, FAIL_ANGLE, maxTorque, lambda, recoverAngle, inertia, energy, rk4, euler, Game };
   if (typeof module !== 'undefined') module.exports = api; else root.Balance = api;
 })(globalThis);

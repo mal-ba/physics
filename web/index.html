@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Balance Lab</title>
-<meta name="claude:search" content="막대 세우기 물리 게임. 좌우 토크로 거꾸로 선 막대를 20초 동안 세우고, 중력과 길이가 다른 12단계 난이도를 고른다. 파란 실험실 벽에 큰 각도기와 주황색 막대가 있는 화면이며 키보드와 터치를 지원한다. Inverted pendulum balancing game.">
+<meta name="claude:search" content="막대 세우기 물리 게임. 좌우 토크로 거꾸로 선 막대를 20초 동안 세우고, 중력과 길이가 다른 12단계 난이도를 고른다. 파란 실험실 벽에 큰 각도기와 주황색 막대가 있는 화면이며 키보드와 터치를 지원한다. 위상 공간 그래프와 일-에너지 장부, 반응 시간을 재는 한계 측정, 시뮬레이션과 해석해를 그래프로 비교하는 물리 실험실이 있다. Inverted pendulum balancing game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;900&display=swap">
 <style>
@@ -22,11 +22,39 @@ button[aria-pressed=true]{background:var(--paper);color:var(--deep)}
 #levels button{flex:none;white-space:nowrap}
 #levels .done::after{content:" ✓"}
 main{position:relative;overflow:hidden}
-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#view{position:absolute;inset:0;width:100%;height:100%;display:block}
 #clock{position:absolute;left:16px;top:12px;line-height:1}
 #time{font-size:clamp(38px,7vw,64px);font-weight:900;font-variant-numeric:tabular-nums}
 #best{font-size:15px;margin-top:4px}
 #status{position:absolute;right:16px;top:14px;max-width:55%;text-align:right;font-size:clamp(17px,2.6vw,24px);font-weight:900;line-height:1.25;white-space:pre-line}
+#side{background:var(--paper);color:var(--deep);padding:12px 16px}
+#side h2{font-size:16px;margin:0 0 6px}
+#phase{display:block;width:100%;height:230px}
+.ledger{justify-content:stretch;margin:8px 0 0;display:grid;gap:2px}
+.ledger div{justify-content:space-between}
+.ledger dd,td{font-variant-numeric:tabular-nums}
+.legend{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13px;margin:4px 0}
+.legend i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+@media(min-width:900px){body.graph{grid-template-columns:minmax(0,1fr) 300px}header,footer{grid-column:1/-1}#side{grid-area:2/2;overflow:auto}}
+@media(max-width:899px){body{grid-template-rows:auto max(260px,calc(100dvh - 300px)) auto auto}footer{order:1}#side{order:2}}
+#status.card{background:var(--deep);padding:10px 14px;border-radius:8px;max-width:none}
+body:not(.graph) #side,[hidden]{display:none!important}
+#lab{position:fixed;inset:0;z-index:2;overflow:auto;background:var(--paper);color:var(--deep);color-scheme:light}
+#lab>div{max-width:1000px;margin:0 auto;padding:14px 16px 40px}
+#lab .top h2{font-size:24px;font-weight:900;margin:0 auto 0 0}
+#lab button{background:#123f5e1c}#lab button[aria-pressed=true]{background:var(--deep);color:var(--paper)}
+#lab button:focus-visible,#lab select:focus-visible,#lab input:focus-visible{outline-color:var(--deep)}
+#tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+#controls{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;margin:12px 0}
+#controls label{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+select{font:inherit;min-height:44px;padding:0 8px;border:1px solid #123f5e66;border-radius:8px;background:#fff;color:inherit}
+input[type=range]{width:200px;min-height:44px;accent-color:var(--pole)}
+#law{font-size:20px;font-weight:700;margin:0}#note{margin:4px 0 0;max-width:42em}
+#plot{display:block;width:100%;height:clamp(240px,42vh,380px);touch-action:pan-y}
+#tip{min-height:21px;font-size:14px;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px;margin-top:10px}
+th,td{text-align:right;padding:7px 8px;border-bottom:1px solid #123f5e26}th:first-child,td:first-child{text-align:left}
+.bad{color:#a81f24}#lab h3{margin:28px 0 0;font-size:18px}
 footer{background:var(--deep);padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px))}
 #pad{display:grid;grid-template-columns:2fr 1fr 1fr 2fr;gap:8px;max-width:760px;margin:0 auto}
 #pad button{min-height:60px;touch-action:none;-webkit-touch-callout:none}
@@ -36,7 +64,7 @@ dl{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 18px;margin:10px 0
 dl div{display:flex;gap:5px}dt{opacity:.8}dd{margin:0;font-weight:700}
 #keys{margin:6px 0 0;text-align:center;font-size:13px;opacity:.85}
 #pad button{white-space:nowrap;padding:0 4px}
-@media(max-width:480px){h1{font-size:19px}.top{gap:5px;flex-wrap:nowrap}h1{white-space:nowrap}.top button{font-size:14px;padding:0 6px;white-space:nowrap}#pad .big{font-size:17px}#pad button{font-size:14px}}
+@media(max-width:480px){table{font-size:13px}th,td{padding:6px 4px}h1{font-size:19px}.top{gap:5px;flex-wrap:nowrap}h1{white-space:nowrap}.top button{font-size:14px;padding:0 6px;white-space:nowrap}#pad .big{font-size:17px}#pad button{font-size:14px}}
 @media(hover:none){#keys{display:none}}
 </style>
 </head>
@@ -55,6 +83,12 @@ dl div{display:flex;gap:5px}dt{opacity:.8}dd{margin:0;font-weight:700}
   <div id="clock"><div id="time">0.00</div><div id="best"></div></div>
   <div id="status" aria-live="polite"></div>
 </main>
+<section id="side" aria-label="그래프">
+  <h2>위상 공간 (θ, ω)</h2>
+  <canvas id="phase" role="img" aria-label="각도와 각속도의 궤적"></canvas>
+  <div class="legend"><span><i style="background:#eb6834"></i>궤적</span><span><i style="background:#1baf7a"></i>ω = −λθ 안정</span><span><i style="background:#2a78d6"></i>ω = +λθ 넘어짐</span><span><i style="background:#e5383b"></i>회복 한계</span></div>
+  <dl class="ledger" id="ledger"></dl>
+</section>
 <footer>
   <div id="pad">
     <button class="big" data-in="-1" aria-label="왼쪽 토크">◀ 왼쪽</button>
@@ -63,60 +97,101 @@ dl div{display:flex;gap:5px}dt{opacity:.8}dd{margin:0;font-weight:700}
     <button class="big" data-in="1" aria-label="오른쪽 토크">오른쪽 ▶</button>
   </div>
   <dl id="facts"></dl>
-  <p id="keys">← → 또는 A D 토크, Shift 미세, ↑ ↓ 레벨, R 재시작, P 자동 제어, Space 일시정지</p>
+  <p id="keys">← → 또는 A D 토크, Shift 미세, ↑ ↓ 레벨, R 재시작, P 자동 제어, F 그래프, Space 일시정지</p>
 </footer>
+<section id="lab" hidden aria-label="물리 실험실"><div>
+  <div class="top"><h2>물리 실험실</h2><button id="labClose">게임으로</button></div>
+  <div id="tabs"></div>
+  <p id="law"></p><p id="note"></p>
+  <div id="controls">
+    <label>막대 <select id="rod"></select></label>
+    <label><span id="pname"></span><input type="range" id="param"><b id="pval"></b></label>
+    <button id="csv">CSV 복사</button>
+  </div>
+  <div class="legend" id="legend"></div>
+  <canvas id="plot" role="img" aria-label="실험 그래프, 값은 아래 표에 있음"></canvas>
+  <div id="tip"></div>
+  <div class="scroll"><table><thead><tr><th>비교</th><th>이론</th><th>시뮬레이션</th><th>오차</th><th>판정</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <h3>이 막대의 전체 검증</h3>
+  <div class="scroll"><table><thead><tr><th>비교</th><th>이론</th><th>시뮬레이션</th><th>오차</th><th>판정</th></tr></thead><tbody id="all"></tbody></table></div>
+</div></section>
 <script src="physics.js"></script>
+<script src="lab.js"></script>
 <script>
 {
-  const { LEVELS, DT, CLEAR_TIME, maxTorque, lambda, recoverAngle, Game } = Balance;
+  const { LEVELS, DT, CLEAR_TIME, FAIL_ANGLE, maxTorque, recoverAngle, Game } = Balance;
+  const { EXPERIMENTS, LIMIT, LimitTest } = Lab;
   const $ = id => document.getElementById(id), KEY = 'balance-lab';
   const game = new Game();
-  let best = LEVELS.map(() => 0), paused = false, waiting = true, budget = 0, last = 0;
+  let best = LEVELS.map(() => 0), paused = false, waiting = true, armed = false, budget = 0, last = 0;
+  let limit = null, limitBest = null, fallAt = 0; // limit: 한계 측정 진행 상태 (null 이면 일반 게임)
   const keys = new Set(), touches = new Map();
 
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
   if (Array.isArray(saved.best)) best = best.map((_, i) => Number(saved.best[i]) || 0);
-  function save() { try { localStorage.setItem(KEY, JSON.stringify({ best, level: game.level })); } catch {} }
+  if (saved.limit > 0) limitBest = saved.limit;
+  let graph = saved.graph !== false;
+  function save() { try { localStorage.setItem(KEY, JSON.stringify({ best, level: game.level, limit: limitBest, graph })); } catch {} }
 
   // 자동 제어로 낸 기록은 사람의 기록이 아니므로 저장하지 않는다
   function record() {
-    if (!game.autopilot && game.survive > best[game.level]) { best[game.level] = game.survive; save(); }
+    if (!limit && !game.autopilot && game.survive > best[game.level]) { best[game.level] = game.survive; save(); }
   }
 
-  $('levels').innerHTML = LEVELS.map((l, i) => `<button data-lv="${i}">${i + 1} ${l.ko}</button>`).join('');
-  const tabs = [...$('levels').children];
+  $('levels').innerHTML = '<button id="limit">한계 측정</button><button id="openLab">실험실</button>' + LEVELS.map((l, i) => `<button data-lv="${i}">${i + 1} ${l.ko}</button>`).join('');
+  const tabs = [...$('levels').querySelectorAll('[data-lv]')];
 
   function restart() {
     record();
+    if (limit?.done) limit = new LimitTest();
+    if (limit) game.use(limit.level);
     game.reset();
     waiting = !game.autopilot;
+    armed = false; // 누르고 있던 키로 바로 시작되지 않게 한다
     budget = 0;
     setPaused(false);
   }
   function setLevel(i) {
     if (i < 0 || i >= LEVELS.length) return;
     record();
+    limit = null;
     game.load(i);
     save();
     restart();
+    facts();
+    const nav = $('levels'), t = tabs[i];
+    const x = t.offsetLeft - nav.offsetLeft; // 안 보일 때만 스크롤
+    if (x < nav.scrollLeft || x + t.offsetWidth > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = x - (nav.clientWidth - t.offsetWidth) / 2;
+  }
+  function startLimit() {
+    record();
+    limit = new LimitTest();
+    game.autopilot = false;
+    $('auto').setAttribute('aria-pressed', false);
+    restart();
+    facts();
+  }
+  function facts() {
     const l = game.lv, rec = l.authority >= 1 ? '전 각도' : Math.round(recoverAngle(l) * 180 / Math.PI) + '°';
     $('facts').innerHTML = [['길이', l.L.toFixed(2) + ' m'], ['중력', l.g.toFixed(2) + ' m/s²'],
-      ['넘어지는 시간 상수', (1 / lambda(l)).toFixed(3) + ' s'], ['회복 가능', rec], ['최대 토크', maxTorque(l).toFixed(2) + ' N·m'],
-      ['입력 지연', Math.round(l.delay * 1000) + ' ms'], ['외란', l.kick ? l.kick + ' rad/s' : '없음'],
+      ['넘어지는 시간 상수', (1 / game.lam).toFixed(3) + ' s'], ['회복 가능', rec], ['최대 토크', maxTorque(l).toFixed(2) + ' N·m'],
+      ['입력 지연', Math.round(l.delay * 1000) + ' ms'], ['외란', l.kick ? +l.kick.toFixed(2) + ' rad/s' : '없음'],
       ['자동 보조', l.assist ? l.assist * 100 + '%' : '없음']]
       .map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
-    const nav = $('levels'), t = tabs[i];
-    nav.scrollLeft = t.offsetLeft - nav.offsetLeft - (nav.clientWidth - t.offsetWidth) / 2;
   }
   function setPaused(p) { paused = p; $('pause').setAttribute('aria-pressed', p); }
   function setAuto(on) {
+    if (limit) return; // 한계 측정은 사람을 재는 것
     record(); // 켜기 전까지 사람이 버틴 기록은 남긴다
     game.autopilot = on;
     game.reset();
     $('auto').setAttribute('aria-pressed', on);
     restart();
   }
+
+  function setGraph(on) { graph = on; document.body.classList.toggle('graph', on); save(); }
+  setGraph(graph);
 
   function input() {
     let v = 0;
@@ -129,6 +204,7 @@ dl div{display:flex;gap:5px}dt{opacity:.8}dd{margin:0;font-weight:700}
 
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!$('lab').hidden) { if (e.code === 'Escape') closeLab(); return; }
     const c = e.code;
     if (c === 'Space' && e.target.closest?.('button')) return; // 포커스된 버튼은 Space 로 눌려야 한다
     if (c.startsWith('Arrow') || c === 'Space') e.preventDefault();
@@ -139,6 +215,7 @@ dl div{display:flex;gap:5px}dt{opacity:.8}dd{margin:0;font-weight:700}
     else if (c === 'ArrowUp') setLevel(game.level + 1);
     else if (c === 'ArrowDown') setLevel(game.level - 1);
     else if (c === 'KeyR') restart();
+    else if (c === 'KeyF') setGraph(!graph);
     else if (c === 'KeyP') setAuto(!game.autopilot);
     else if (c === 'Space') setPaused(!paused);
   });
@@ -156,7 +233,7 @@ dl div{display:flex;gap:5px}dt{opacity:.8}dd{margin:0;font-weight:700}
   }
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => touches.delete(e.pointerId));
   document.addEventListener('click', e => { if (e.detail) e.target.closest('button')?.blur(); });
-  $('levels').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setLevel(+b.dataset.lv); });
+  $('levels').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'limit') startLimit(); else if (b.id === 'openLab') openLab(); else setLevel(+b.dataset.lv); });
   $('auto').onclick = () => setAuto(!game.autopilot);
   $('pause').onclick = () => setPaused(!paused);
   $('retry').onclick = restart;
@@ -172,7 +249,7 @@ dl div{display:flex;gap:5px}dt{opacity:.8}dd{margin:0;font-weight:700}
   const fill = (s, x, y, w, h) => { c.fillStyle = s; c.fillRect(x, y, w, h); };
 
   function draw() {
-    const desk = H * 0.86, R = Math.max(60, Math.min(W / 2 - 22, desk - 84)), x0 = W / 2, y0 = desk - 26;
+    const desk = H * 0.86, R = Math.max(60, Math.min(W / 2 - 22, desk - 110)), x0 = W / 2, y0 = desk - 26;
     const at = (a, r) => [x0 + Math.sin(a) * r, y0 - Math.cos(a) * r];
     const sector = (a, b, r, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(x0, y0); c.arc(x0, y0, r, a - Math.PI / 2, b - Math.PI / 2); c.fill(); };
     const line = (a, r1, r2, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(...at(a, r1)); c.lineTo(...at(a, r2)); c.stroke(); };
@@ -197,7 +274,7 @@ dl div{display:flex;gap:5px}dt{opacity:.8}dd{margin:0;font-weight:700}
     fill('#2b323c', x0 - 34, y0 + 16, 68, desk - y0 - 16);
 
     // 막대: 실제 길이 차이가 보이되 0.15 m 도 조작할 수 있는 크기로 압축
-    const th = game.theta, len = R * (0.42 + 0.4 * lv.L / 1.2), w = Math.max(12, R * 0.05);
+    const th = game.theta, len = R * (limit ? 0.82 - 0.4 * limit.stage / LIMIT.stages : 0.42 + 0.4 * lv.L / 1.2), w = Math.max(12, R * 0.05);
     const col = game.fallen ? ['#8a8f96', '#6d7278'] : Math.abs(th) > rec ? ['#e5383b', '#a81f24']
       : game.cleared ? ['#49b265', '#2f8248'] : ['#ff7a2f', '#cf5512'];
     c.lineCap = 'round';
@@ -225,8 +302,52 @@ dl div{display:flex;gap:5px}dt{opacity:.8}dd{margin:0;font-weight:700}
     }
   }
 
+  // 축과 선을 그리는 공용 함수. series: [[이름, 점들, 색], ...], 점 null 은 선을 끊는다
+  const INK = '#123f5e', COLORS = ['#2a78d6', '#eb6834', '#1baf7a'];
+  const nice = span => { const p = 10 ** Math.floor(Math.log10(span / 5)), m = span / 5 / p; return p * (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10); };
+  const num = v => v === 0 ? '0' : Math.abs(v) < 0.001 || Math.abs(v) >= 1e4 ? v.toExponential(1) : String(+v.toPrecision(3));
+  function plot(el, xr, yr, series, left = 52, xl = '', yl = '') {
+    const d = Math.min(devicePixelRatio || 1, 2), w = el.clientWidth, h = el.clientHeight, g = el.getContext('2d');
+    if (el.width !== Math.round(w * d) || el.height !== Math.round(h * d)) { el.width = Math.round(w * d); el.height = Math.round(h * d); }
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+    const t = yl ? 24 : 8, b = h - (xl ? 38 : 22), r = w - 12;
+    const X = v => left + (v - xr[0]) / (xr[1] - xr[0]) * (r - left), Y = v => b - (v - yr[0]) / (yr[1] - yr[0]) * (b - t);
+    g.font = '500 12px "Gothic A1",sans-serif'; g.lineWidth = 1;
+    const ticks = ([lo, hi], f) => { const s = nice(hi - lo); for (let k = Math.ceil(lo / s - 1e-9); k * s <= hi + s * 1e-9; k++) f(k * s, k === 0); };
+    ticks(xr, (v, z) => { g.strokeStyle = z ? '#123f5e80' : '#123f5e1c'; g.beginPath(); g.moveTo(X(v), t); g.lineTo(X(v), b); g.stroke(); g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(num(v), X(v), b + 5); });
+    ticks(yr, (v, z) => { g.strokeStyle = z ? '#123f5e80' : '#123f5e1c'; g.beginPath(); g.moveTo(left, Y(v)); g.lineTo(r, Y(v)); g.stroke(); g.fillStyle = INK; g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(num(v), left - 6, Y(v)); });
+    g.fillStyle = INK; g.textBaseline = 'top';
+    if (xl) { g.textAlign = 'right'; g.fillText(xl, r, h - 15); }
+    if (yl) { g.textAlign = 'left'; g.fillText(yl, 2, 2); }
+    g.save(); g.beginPath(); g.rect(left, t, r - left, b - t); g.clip(); g.lineWidth = 2; g.lineJoin = 'round';
+    for (const [, pts, col] of series) {
+      g.strokeStyle = col; g.beginPath(); let pen = false;
+      for (const p of pts) { if (!p) { pen = false; continue; } pen ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1])); pen = true; }
+      g.stroke();
+    }
+    g.restore();
+    return { g, X, Y, left, r, t, b };
+  }
+
+  const joule = v => (v < 0 ? '−' : '+') + Math.abs(v).toFixed(4) + ' J';
+  const LEDGER = [['ΔE', () => game.dE], ['토크가 한 일', () => game.Wmotor], ['감쇠가 한 일', () => -game.Wdamp], ['외란이 한 일', () => game.Wpush], ['ΔE − 일의 합', () => game.residual]];
+  $('ledger').innerHTML = LEDGER.map(([n]) => `<div><dt>${n}</dt><dd></dd></div>`).join('');
+  const cells = [...$('ledger').querySelectorAll('dd')];
+  function drawSide() {
+    const a = FAIL_ANGLE, l = game.lam, y = Math.max(3, 0.6 * l * a), rec = recoverAngle(game.lv), lines = [];
+    lines.push(['', [[-a, l * a], [a, -l * a]], '#1baf7a'], ['', [[-a, -l * a], [a, l * a]], '#2a78d6']);
+    if (game.lv.authority < 1) for (const s of [-rec, rec]) lines.push(['', [[s, -y], [s, y]], '#e5383b']);
+    lines.push(['', game.trail, '#eb6834']);
+    const p = plot($('phase'), [-a, a], [-y, y], lines, 30);
+    if (!game.fallen) { p.g.fillStyle = '#eb6834'; p.g.strokeStyle = '#fff8e6'; p.g.beginPath(); p.g.arc(p.X(game.theta), Math.max(p.t, Math.min(p.b, p.Y(game.omega))), 5, 0, 7); p.g.fill(); p.g.stroke(); }
+    LEDGER.forEach(([, f], i) => put(cells[i], joule(f())));
+  }
+
   const put = (el, s) => { if (el.textContent !== s) el.textContent = s; };
   function hud() {
+    $('status').classList.toggle('card', !!limit?.done);
+    if (limit) return hudLimit();
+    $('limit').setAttribute('aria-pressed', false);
     const b = Math.max(best[game.level], game.autopilot ? 0 : game.survive);
     put($('time'), game.survive.toFixed(2));
     put($('best'), `목표 ${CLEAR_TIME}초 · 최고 ${b.toFixed(2)}초`);
@@ -239,16 +360,111 @@ dl div{display:flex;gap:5px}dt{opacity:.8}dd{margin:0;font-weight:700}
     });
   }
 
+  const ms = s => Math.round(s * 1000);
+  function hudLimit() {
+    const r = limit.result;
+    put($('time'), (limit.done ? 0 : Math.max(0, LIMIT.hold - game.survive)).toFixed(2));
+    put($('best'), `${Math.min(limit.stage + 1, LIMIT.stages)}단계 · 남은 기회 ${limit.tries}` + (limitBest ? ` · 최고 반응 ${ms(limitBest)} ms` : ''));
+    put($('status'), paused ? '일시정지' : limit.done
+      ? (r ? `한계 λc = ${r.lambda.toFixed(1)} /s\n1/λc = ${ms(r.tau)} ms\n반응 시간 약 ${ms(r.reaction)} ms\n(가능 범위 ${ms(r.low)}~${ms(r.high)} ms)` : '1단계를 못 넘어\n측정할 수 없음') + '\n재시작하면 다시 측정'
+      : game.fallen ? '넘어짐' : waiting ? `${LIMIT.hold}초 버티면\n막대가 짧아집니다` : '');
+    tabs.forEach(t => t.setAttribute('aria-pressed', false));
+    $('limit').setAttribute('aria-pressed', true);
+  }
+  function tickLimit(now) {
+    if (!limit || limit.done || waiting) return;
+    if (game.fallen) {
+      if (!fallAt) { fallAt = now; limit.fail(); finish(); }
+      else if (now - fallAt > 900) { fallAt = 0; restart(); facts(); }
+    } else if (game.survive >= LIMIT.hold) { limit.pass(); if (!finish()) { restart(); facts(); } }
+  }
+  function finish() {
+    if (!limit.done) return false;
+    fallAt = 0;
+    const r = limit.result;
+    if (r && (!limitBest || r.reaction < limitBest)) { limitBest = r.reaction; save(); }
+    return true;
+  }
+
+  // ---- 실험실 ----
+  let exp = EXPERIMENTS[0], out = null, view = null;
+  $('tabs').innerHTML = EXPERIMENTS.map(e => `<button data-e="${e.id}">${e.name}</button>`).join('');
+  $('rod').innerHTML = LEVELS.map((l, i) => `<option value="${i}">${i + 1} ${l.ko} (${l.L} m, g ${l.g})</option>`).join('');
+  const val = (v, u) => num5(v) + (u ? ' ' + u : ''), num5 = v => v === 0 ? '0' : Math.abs(v) < 1e-3 ? v.toExponential(1) : String(+v.toPrecision(5));
+  const tr = r => `<tr><td>${r.what}</td><td>${val(r.theory, r.unit)}</td><td>${val(r.sim, r.unit)}</td><td>${r.abs ? val(r.err, r.unit) : r.err < 1e-4 ? (r.err * 100).toExponential(0) + '%' : (r.err * 100).toFixed(2) + '%'}</td><td${r.ok === false ? ' class="bad"' : ''}>${r.ok === null ? '참고' : r.ok ? '통과' : '실패'}</td></tr>`;
+  function pick(id) {
+    exp = EXPERIMENTS.find(e => e.id === id);
+    const p = exp.param, s = $('param');
+    s.min = p.min; s.max = p.max; s.step = p.step; s.value = p.value;
+    $('pname').textContent = p.label; $('law').textContent = exp.law; $('note').textContent = exp.note;
+    for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.e === id);
+    runLab();
+  }
+  function runLab() {
+    const v = +$('param').value;
+    out = exp.run(LEVELS[+$('rod').value], v);
+    $('pval').textContent = v + (exp.param.unit === '°' ? '°' : exp.param.unit ? ' ' + exp.param.unit : '');
+    $('rows').innerHTML = out.rows.map(tr).join('');
+    $('legend').innerHTML = out.series.map(([n], i) => `<span><i style="background:${COLORS[i]}"></i>${n}</span>`).join('');
+    drawLab();
+  }
+  const runAll = () => { $('all').innerHTML = EXPERIMENTS.flatMap(e => e.run(LEVELS[+$('rod').value], e.param.value).rows.filter(r => r.ok !== null).map(r => tr({ ...r, what: `${e.name}: ${r.what}` }))).join(''); };
+  function drawLab(at) {
+    if (!out || $('lab').hidden) return;
+    let x1 = 0, lo = Infinity, hi = -Infinity;
+    for (const [, pts] of out.series) for (const p of pts) if (p) { x1 = Math.max(x1, p[0]); lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); }
+    const pad = (hi - lo) * 0.05 || 1;
+    view = plot($('plot'), [0, x1], [lo - pad, hi + pad], out.series.map(([n, p], i) => [n, p, COLORS[i]]), 62, '시간 [s]', exp.y);
+    view.x1 = x1;
+    if (at === undefined) return $('tip').textContent = '그래프를 짚으면 그 순간의 값이 나옵니다.';
+    const { g, X, Y, t, b } = view;
+    g.strokeStyle = '#123f5e99'; g.lineWidth = 1; g.beginPath(); g.moveTo(X(at), t); g.lineTo(X(at), b); g.stroke();
+    $('tip').textContent = `t = ${at.toFixed(3)} s   ` + out.series.map(([n, pts], i) => {
+      const q = pts.filter(Boolean).reduce((m, p) => Math.abs(p[0] - at) < Math.abs(m[0] - at) ? p : m);
+      if (Math.abs(q[0] - at) > x1 / 50 && pts.length > 2) return '';
+      g.fillStyle = COLORS[i]; g.strokeStyle = '#fff8e6'; g.lineWidth = 2;
+      if (pts.length > 2) { g.beginPath(); g.arc(X(q[0]), Y(q[1]), 5, 0, 7); g.fill(); g.stroke(); }
+      return `${n} ${num5(q[1])}`;
+    }).filter(Boolean).join(',  ');
+  }
+  function openLab() {
+    record(); keys.clear(); touches.clear();
+    if (!waiting && !game.fallen) setPaused(true);
+    $('lab').hidden = false;
+    if (!limit) $('rod').value = game.level;
+    pick(exp.id); runAll();
+    $('labClose').focus({ preventScroll: true });
+  }
+  function closeLab() { $('lab').hidden = true; $('openLab').focus({ preventScroll: true }); $('openLab').blur(); }
+  $('labClose').onclick = closeLab;
+  $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) pick(b.dataset.e); };
+  $('param').oninput = runLab;
+  $('rod').onchange = () => { runLab(); runAll(); };
+  for (const t of ['pointermove', 'pointerdown']) $('plot').addEventListener(t, e => {
+    if (view) drawLab(Math.max(0, Math.min(view.x1, (e.offsetX - view.left) / (view.r - view.left) * view.x1)));
+  });
+  $('plot').addEventListener('pointerleave', () => drawLab());
+  const labSize = new ResizeObserver(() => drawLab());
+  labSize.observe($('plot'));
+  $('csv').onclick = async () => {
+    const lines = ['series,t,value'];
+    for (const [n, pts] of out.series) for (const p of pts) if (p) lines.push(`${n},${p[0].toFixed(3)},${p[1]}`);
+    try { await navigator.clipboard.writeText(lines.join('\n')); $('csv').textContent = '복사됨'; } catch { $('csv').textContent = '복사 실패'; }
+    setTimeout(() => $('csv').textContent = 'CSV 복사', 1500);
+  };
+
   function frame(now) {
     const dt = Math.min((now - last) / 1000, 0.05), v = input();
     last = now;
-    if (waiting && v) waiting = false;
+    if (!v) armed = true;
+    if (waiting && armed && v && $('lab').hidden) { waiting = false; fallAt = 0; }
     if (!paused && !waiting) {
       const was = game.fallen;
       for (budget += dt; budget >= DT; budget -= DT) game.step(v);
       if (game.fallen && !was) record();
     }
-    draw(); hud();
+    if (!paused) tickLimit(now);
+    if ($('lab').hidden) { draw(); hud(); if (graph) drawSide(); }
     requestAnimationFrame(frame);
   }
   setLevel(Math.max(0, Math.min(LEVELS.length - 1, saved.level | 0)));
