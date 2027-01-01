@@ -1,49 +1,49 @@
-# 기획서: Balance Lab — "게임이 곧 물리 실험"
+# Project plan: Balance Lab — "the game is the physics experiment"
 
-## 한 줄 컨셉
-막대 세우기 게임을 하면서 **플레이어 자신이 실험 대상**이 된다.
-게임 기록으로 *내 반응 시간*을 역산하고, 시뮬레이션 결과를 **해석해와 비교**한다.
+## Concept in one line
+While playing a pole-balancing game, **the player becomes the test subject**.
+The game record is used to work back to *my reaction time*, and simulation results are **compared with closed-form solutions**.
 
-## 참고(MuJoCo)와 다른 점 — 새로운 아이디어
-| MuJoCo 예제 | 이 프로젝트 |
+## How it differs from the reference (MuJoCo): new ideas
+| MuJoCo example | This project |
 |---|---|
-| 컨트롤러가 막대를 세움 | **사람이** 세우고, 컨트롤러(PD / LQR)는 비교 대상 |
-| 시뮬레이션만 보여줌 | 해석해(선형화 운동방정식)와 **정량 비교** |
-| 고정된 물리 상수 | 중력·길이·질량을 바꿔 가며 **"사람이 세울 수 있는 한계"** 측정 |
+| A controller balances the pole | **A human** balances it; controllers (PD / LQR) are the comparison |
+| Only shows the simulation | **Quantitative comparison** with the closed-form solution (linearized equation of motion) |
+| Fixed physical constants | Varies gravity, length and mass to measure **"the limit of what a human can balance"** |
 
-## 핵심 물리
-막대(길이 L, 질량 m, 끝점 회전)의 운동방정식:
+## Core physics
+Equation of motion of the pole (length L, mass m, rotating about its end):
 
     I θ'' = m g (L/2) sin θ + τ,   I = m L² / 3
 
-작은 각도 근사(sin θ ≈ θ), τ = 0일 때:
+With the small-angle approximation (sin θ ≈ θ) and τ = 0:
 
     θ(t) = θ₀ cosh(λt),   λ = sqrt(3g / 2L)
 
-- **1/λ = 넘어지는 시간 상수.** L = 0.5 m, g = 9.81일 때 1/λ ≈ 0.18 s → 사람 반응 시간(약 0.2 s)과 비슷.
-  → 짧은 막대일수록, 중력이 클수록 세우기 어렵다는 것을 **수식으로 예측하고 게임으로 확인**.
-- **토크 한계와 회복 가능 각도:** |τ| ≤ τmax 이면 θ_max = asin(2 τmax / (m g L)).
-  이 각도를 넘으면 무슨 짓을 해도 넘어진다 → HUD에 "회복 불가 영역"으로 표시.
-- **에너지:** E = ½ I ω² + m g (L/2) cos θ, 플레이어 토크가 한 일 W = ∫ τ ω dt → 에너지 보존 확인.
+- **1/λ = time constant of the fall.** For L = 0.5 m and g = 9.81, 1/λ ≈ 0.18 s, close to human reaction time (about 0.2 s).
+  → **Predict with the formula, then confirm in the game,** that shorter poles and stronger gravity are harder to balance.
+- **Torque limit and recoverable angle:** if |τ| ≤ τmax, then θ_max = asin(2 τmax / (m g L)).
+  Past this angle the pole falls whatever you do → shown in the HUD as the "unrecoverable zone".
+- **Energy:** E = ½ I ω² + m g (L/2) cos θ, work done by the player's torque W = ∫ τ ω dt → check energy conservation.
 
-## 모드
-1. **Free Fall 실험** — 제어 없이 쓰러뜨려 θ(t)를 기록하고 cosh(λt)와 겹쳐 그림 (시뮬레이터 검증).
-2. **Play** — ←/→ 로 토크. 생존 시간 = 점수.
-3. **Limit Test (핵심 아이디어)** — 버틸 때마다 막대가 짧아지거나 중력이 커진다.
-   실패한 지점의 λ_c 로 *내 유효 반응 시간* ≈ 1/λ_c 를 추정.
-4. **Human vs Machine** — 같은 외란에 사람 / PD / LQR 성능 비교
-   (LQR은 MuJoCo `mjd_transitionFD`로 선형화해서 구함).
+## Modes
+1. **Free Fall experiment** — let the pole fall without control, record θ(t) and overlay it on cosh(λt) (validates the simulator).
+2. **Play** — torque with ←/→. Survival time = score.
+3. **Limit Test (key idea)** — each time you hold on, the pole gets shorter or gravity gets stronger.
+   Estimate *my effective reaction time* ≈ 1/λ_c from λ_c at the point of failure.
+4. **Human vs Machine** — compare human / PD / LQR performance under the same disturbance
+   (LQR is obtained by linearizing with MuJoCo's `mjd_transitionFD`).
 
-## HUD / 시각화
-- 위상 공간 그래프 (θ, ω) + 회복 불가 경계선 (`mjr_figure`)
-- 에너지 그래프, 현재 g · L · λ 값
-- 실험 결과 CSV 저장 → 보고서용 그래프
+## HUD / visualization
+- Phase-space plot (θ, ω) + unrecoverable boundary (`mjr_figure`)
+- Energy graph, current g · L · λ values
+- Save experiment results as CSV → graphs for the report
 
-## 3주 일정 (1인)
-| 주 | 목표 | 완료 기준 |
+## 3-week schedule (1 person)
+| Week | Goal | Done when |
 |---|---|---|
-| 1 | 키보드 토크 입력, 넘어짐 판정, 점수, 파라미터(g, L, m) 변경 구조, CSV 로깅 | Play 모드 동작 |
-| 2 | Free Fall 실험 + 해석해 비교, 위상 공간 / 에너지 HUD, Limit Test 모드 | 시뮬 vs 해석 오차 그래프 |
-| 3 | PD / LQR 비교 모드, 외란, 정리 · 보고서 · 시연 영상 | 발표 가능 |
+| 1 | Keyboard torque input, fall detection, score, structure for changing parameters (g, L, m), CSV logging | Play mode works |
+| 2 | Free Fall experiment + closed-form comparison, phase-space / energy HUD, Limit Test mode | Simulation vs closed-form error graph |
+| 3 | PD / LQR comparison mode, disturbances, cleanup, report, demo video | Ready to present |
 
-남는 시간이 있으면: 이중 진자(카오스, 초기값 민감도), 받침 이동형(cart-pole) 조작.
+If time remains: double pendulum (chaos, sensitivity to initial conditions), control with a moving base (cart-pole).
