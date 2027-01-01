@@ -9,10 +9,21 @@ BalanceGame/
 ├─ README.md
 ├─ assets/
 │  └─ balance.xml   (모델 템플릿: 난이도 값이 실행 시 채워짐)
-└─ src/
-   ├─ levels.h      (난이도 표)
-   └─ main.cpp
+├─ src/
+│  ├─ levels.h      (난이도 표)
+│  └─ main.cpp
+└─ web/             (브라우저 버전)
+   ├─ index.html
+   ├─ physics.js
+   └─ test.js
 ```
+
+## 웹 버전
+`web/index.html`을 브라우저로 열면 설치나 빌드 없이 실행됩니다 (키보드, 터치 지원). 정적 파일뿐이라 `web` 폴더를 그대로 호스팅하면 됩니다.
+
+- 물리는 MuJoCo 대신 같은 운동방정식을 JS로 옮긴 `web/physics.js`가 계산합니다.
+- 난이도 값을 바꿀 때는 `src/levels.h`와 `web/physics.js`를 함께 고치고 `node web/test.js`로 확인합니다.
+- C++ 버전과 다른 점: 첫 입력 전에는 시작하지 않고, 자동 제어 기록은 최고 기록에 넣지 않습니다.
 
 ## 사전 준비 (Windows)
 - Visual Studio 2022 + "C++를 사용한 데스크톱 개발" 워크로드
@@ -60,7 +71,7 @@ build\Release\balance_game.exe
 - **회복 가능 각도 θmax = asin(2τmax / mgL)**: 이 각도(화면의 빨간 선)를 넘으면 무엇을 해도 넘어진다.
 - **λ · 지연**: 상위 레벨일수록 커진다. 신 레벨(≈0.44)은 내장 PD 자동 제어가 겨우 버티는 한계 근처.
 - 20초 버티면 **클리어**, 레벨별 최고 기록은 `progress.txt`에 저장됩니다.
-- 값 조정은 `src/levels.h` 한 곳에서 하면 됩니다.
+- 값 조정은 `src/levels.h`에서 합니다 (웹 버전은 `web/physics.js`도 함께).
 
 ## 조작
 | 키 | 동작 |
