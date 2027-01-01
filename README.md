@@ -1,3 +1,6 @@
+https://mal-ba.github.io/physics
+
+
 # Balance Game (MuJoCo + C++)
 
 A 3D balancing game where you keep a pole upright, with a browser version and a physics lab.
