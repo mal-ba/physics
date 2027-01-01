@@ -38,6 +38,7 @@ static double maxTorque(const Level& lv) {
 }
 
 static double pivotHeight(const Level& lv) { return lv.L + 0.2; }
+static double poleRadius(const Level& lv) { return std::max(0.012, lv.L * 0.025); }
 
 static mjModel* buildModel(const Level& lv) {
     std::string xml = g_template;
@@ -46,7 +47,7 @@ static mjModel* buildModel(const Level& lv) {
     replaceAll(xml, "{PIVOT}", pivotHeight(lv));
     replaceAll(xml, "{PEDESTAL_HALF}", pivotHeight(lv) / 2.0);
     replaceAll(xml, "{LENGTH}", lv.L);
-    replaceAll(xml, "{RADIUS}", std::max(0.012, lv.L * 0.025));
+    replaceAll(xml, "{RADIUS}", poleRadius(lv));
     replaceAll(xml, "{MASS}", lv.mass);
     replaceAll(xml, "{TORQUE}", maxTorque(lv));
 
@@ -59,6 +60,8 @@ static mjModel* buildModel(const Level& lv) {
     if (!m) std::fprintf(stderr, "XML load error: %s\n", error);
     return m;
 }
+
+#include "lab.h"   // 물리 법칙 실험 (buildModel / poleRadius 사용)
 
 // ---------------------------------------------------------------------------
 // 게임 상태 (렌더링과 분리 → --selftest 에서 창 없이 돌릴 수 있음)
@@ -80,13 +83,27 @@ struct Game {
     double kickFlash = -1.0;       // 외란 표시용 시각
     std::mt19937 rng{12345};
 
+    // 일-에너지 정리 장부: ΔE = W_motor − W_damp + W_push
+    double I = 0;                  // MuJoCo 가 계산한 관절 관성 모멘트
+    double E0 = 0;                 // 시작 시 역학적 에너지
+    double Wmotor = 0, Wdamp = 0, Wpush = 0;
+
+    // 위상 공간 궤적 (θ, ω)
+    static constexpr int kTrail = 600;
+    float trail[kTrail][2] = {};
+    int trailN = 0, trailHead = 0, trailTick = 0;
+
     const Level& lv() const { return kLevels[level]; }
 
     // 회복 가능 각도: k >= 1 이면 (정적으로는) 어떤 각도든 회복 가능
     double recoverAngle() const {
         return lv().authority >= 1.0 ? kFailAngle : std::asin(lv().authority);
     }
-    double lambda() const { return std::sqrt(3.0 * lv().g / (2.0 * lv().L)); }
+    // 가는 막대 근사 sqrt(3g/2L) 대신 실제(캡슐) 관성 모멘트로 계산
+    double lambda() const { return phys::lambda(I, lv().mass, lv().g, lv().L); }
+    double energy() const { return phys::energy(I, lv().mass, lv().g, lv().L, d->qpos[0], d->qvel[0]); }
+    // 장부와 실제 에너지의 차이 (0 이면 일-에너지 정리 성립)
+    double energyResidual() const { return (energy() - E0) - (Wmotor - Wdamp + Wpush); }
 
     bool load(int idx) {
         idx = std::clamp(idx, 0, kNumLevels - 1);
@@ -106,6 +123,10 @@ struct Game {
         std::uniform_int_distribution<int> coin(0, 1);
         d->qpos[0] = coin(rng) ? lv().tilt0 : -lv().tilt0;
         mj_forward(m, d);
+        I = d->qM[0];
+        E0 = energy();
+        Wmotor = Wdamp = Wpush = 0;
+        trailN = trailHead = trailTick = 0;
         state = State::Playing;
         survive = 0.0;
         clearedNow = false;
@@ -122,7 +143,6 @@ struct Game {
 
     // 선형화 모델 기준 PD 게인: 극점을 대략 -2λ 근처에 둠
     double pdTorque() const {
-        double I = lv().mass * lv().L * lv().L / 3.0;
         double lam = lambda();
         // 지연이 길수록 게인을 낮춰야 안정 (λ·delay 기준)
         double ld = lam * lv().delay;
@@ -157,12 +177,25 @@ struct Game {
         // 외란
         if (state == State::Playing && d->time >= nextKick) {
             std::uniform_int_distribution<int> coin(0, 1);
+            double Eb = energy();
             d->qvel[0] += coin(rng) ? lv().kick : -lv().kick;
+            Wpush += energy() - Eb;   // 외란(충격)이 한 일 = 운동 에너지 변화
             kickFlash = d->time;
             scheduleKick();
         }
 
+        const double w0 = d->qvel[0], dt = m->opt.timestep;
         mj_step(m, d);
+        const double w1 = d->qvel[0];
+        Wmotor += applied * 0.5 * (w0 + w1) * dt;                    // ∫ τ ω dt
+        Wdamp += lv().damping * 0.5 * (w0 * w0 + w1 * w1) * dt;      // ∫ b ω² dt
+
+        if (state == State::Playing && ++trailTick % 5 == 0) {   // 10 ms 마다 위상 공간 점 기록
+            trail[trailHead][0] = (float)d->qpos[0];
+            trail[trailHead][1] = (float)d->qvel[0];
+            trailHead = (trailHead + 1) % kTrail;
+            trailN = std::min(trailN + 1, kTrail);
+        }
 
         if (state == State::Playing) {
             survive += m->opt.timestep;
@@ -243,23 +276,8 @@ static int selfTest() {
                     i + 1, kLevels[i].en, ok, maxTilt * 180 / mjPI,
                     g.recoverAngle() * 180 / mjPI);
     }
-    // 제어 없음: 넘어지는 시간 vs 해석해 t = acosh(θf/θ0)/λ (작은 각 근사)
-    std::printf("\nNo control fall time (sim vs linear theory to 0.3 rad):\n");
-    g.autopilot = false;
-    for (int i = 0; i < kNumLevels; ++i) {
-        Level lv = kLevels[i];
-        lv.damping = 0; lv.assist = 0; lv.kick = 0; lv.kickPeriod = 0;
-        mjModel* m = buildModel(lv);
-        mjData* d = mj_makeData(m);
-        d->qpos[0] = 0.01;
-        while (std::fabs(d->qpos[0]) < 0.3) mj_step(m, d);
-        double lam = std::sqrt(3.0 * lv.g / (2.0 * lv.L));
-        std::printf("  Lv%-2d sim %.3fs  theory %.3fs\n", i + 1, d->time,
-                    std::acosh(0.3 / 0.01) / lam);
-        mj_deleteData(d);
-        mj_deleteModel(m);
-    }
-    return 0;
+    // 물리 법칙 실험 (해석해 vs 시뮬레이션)
+    return lab::run(false);
 }
 
 // ---------------------------------------------------------------------------
@@ -267,6 +285,7 @@ static int selfTest() {
 // ---------------------------------------------------------------------------
 static Game g_game;
 static bool g_levelChanged = true;
+static bool g_showPhase = true;   // F: 위상 공간 그래프 표시
 
 static void keyCallback(GLFWwindow* window, int key, int, int act, int) {
     if (act != GLFW_PRESS) return;
@@ -277,6 +296,7 @@ static void keyCallback(GLFWwindow* window, int key, int, int act, int) {
         case GLFW_KEY_R: g.reset(); return;
         case GLFW_KEY_SPACE: g.paused = !g.paused; return;
         case GLFW_KEY_P: g.autopilot = !g.autopilot; g.reset(); return;
+        case GLFW_KEY_F: g_showPhase = !g_showPhase; return;
         case GLFW_KEY_UP:
         case GLFW_KEY_PAGE_UP: target = g.level + 1; break;
         case GLFW_KEY_DOWN:
@@ -312,6 +332,66 @@ static void addLine(mjvScene& scn, double angle, double len, double pivot, const
     mjv_connector(geom, mjGEOM_CAPSULE, 0.006, from, to);
 }
 
+// 위상 공간 (θ, ω) 그래프: 궤적 + 회복 불가 경계(±θmax) + 선형화 불안정 다양체 ω = ∓λθ
+// 안정 다양체 ω = −λθ 위에 있으면 제어 없이도 똑바로 선 상태로 미끄러져 들어간다.
+static void drawPhase(const Game& g, const mjrRect& viewport, const mjrContext& con) {
+    static mjvFigure fig;
+    static bool init = false;
+    if (!init) {
+        mjv_defaultFigure(&fig);
+        std::snprintf(fig.title, sizeof(fig.title), "Phase space");
+        std::snprintf(fig.xlabel, sizeof(fig.xlabel), "theta [rad]");
+        std::snprintf(fig.linename[0], sizeof(fig.linename[0]), "trajectory");
+        std::snprintf(fig.linename[1], sizeof(fig.linename[1]), "w = -lambda th");
+        std::snprintf(fig.linename[2], sizeof(fig.linename[2]), "w = +lambda th");
+        std::snprintf(fig.linename[3], sizeof(fig.linename[3]), "recover limit");
+        fig.flg_extend = 0;
+        std::snprintf(fig.xformat, sizeof(fig.xformat), "%%.1f");
+        std::snprintf(fig.yformat, sizeof(fig.yformat), "%%.0f");
+        fig.gridsize[0] = 5; fig.gridsize[1] = 5;
+        const float c[5][3] = {{1, 0.6f, 0.2f}, {0.2f, 0.9f, 0.3f}, {0.9f, 0.2f, 0.9f}, {1, 0.1f, 0.1f}, {1, 0.1f, 0.1f}};
+        for (int i = 0; i < 5; ++i) for (int k = 0; k < 3; ++k) fig.linergb[i][k] = c[i][k];
+        fig.figurergba[3] = 0.6f;
+        init = true;
+    }
+    const float xr = (float)kFailAngle;
+    const float yr = (float)std::max(3.0, 0.6 * g.lambda() * kFailAngle);
+    fig.range[0][0] = -xr; fig.range[0][1] = xr;
+    fig.range[1][0] = -yr; fig.range[1][1] = yr;
+
+    // 0: 궤적 (오래된 점부터)
+    int n = g.trailN;
+    for (int i = 0; i < n; ++i) {
+        int j = (g.trailHead - n + i + Game::kTrail) % Game::kTrail;
+        fig.linedata[0][2 * i] = std::clamp(g.trail[j][0], -xr, xr);
+        fig.linedata[0][2 * i + 1] = std::clamp(g.trail[j][1], -yr, yr);
+    }
+    fig.linepnt[0] = n;
+    // 1, 2: 선형화 다양체
+    const float lam = (float)g.lambda();
+    for (int s = 0; s < 2; ++s) {
+        float sign = s == 0 ? -1.0f : 1.0f;
+        float x = std::min(xr, yr / lam);
+        fig.linedata[1 + s][0] = -x; fig.linedata[1 + s][1] = -sign * lam * x;
+        fig.linedata[1 + s][2] = x;  fig.linedata[1 + s][3] = sign * lam * x;
+        fig.linepnt[1 + s] = 2;
+    }
+    // 3, 4: 회복 불가 경계
+    fig.linepnt[3] = fig.linepnt[4] = 0;
+    if (g.lv().authority < 1.0) {
+        float a = (float)g.recoverAngle();
+        for (int s = 0; s < 2; ++s) {
+            float x = s == 0 ? a : -a;
+            fig.linedata[3 + s][0] = x; fig.linedata[3 + s][1] = -yr;
+            fig.linedata[3 + s][2] = x; fig.linedata[3 + s][3] = yr;
+            fig.linepnt[3 + s] = 2;
+        }
+    }
+    int w = viewport.width / 3, h = viewport.height / 2;
+    mjrRect r = {viewport.left + viewport.width - w, viewport.bottom, w, h};
+    mjr_figure(r, &fig, &con);
+}
+
 // ---------------------------------------------------------------------------
 int main(int argc, char** argv) {
 #ifdef _WIN32
@@ -319,6 +399,8 @@ int main(int argc, char** argv) {
 #endif
     if (!loadTemplate()) return 1;
     if (argc > 1 && std::strcmp(argv[1], "--selftest") == 0) return selfTest();
+    if (argc > 1 && std::strcmp(argv[1], "--lab") == 0)
+        return lab::run(argc > 2 && std::strcmp(argv[2], "--csv") == 0);
 
     Game& game = g_game;
     loadProgress(game);
@@ -436,10 +518,19 @@ int main(int argc, char** argv) {
                       g.survive, kClearTime, g.best[g.level]);
         mjr_overlay(mjFONT_NORMAL, mjGRID_TOPLEFT, viewport, left, right, &con);
 
+        // 일-에너지 정리: ΔE = W_motor + W_damping + W_push  (마지막 줄이 0 이면 성립)
+        char eval[256];
+        std::snprintf(eval, sizeof(eval), "%+.4f J\n%+.4f J\n%+.4f J\n%+.4f J\n%+.4f J\n%+.1e J",
+                      g.energy(), g.energy() - g.E0, g.Wmotor, -g.Wdamp, g.Wpush, g.energyResidual());
+        mjr_overlay(mjFONT_NORMAL, mjGRID_TOPRIGHT, viewport,
+                    "Energy E\ndE = E - E0\nW motor\nW damping\nW push\ndE - sum W", eval, &con);
+
         mjr_overlay(mjFONT_NORMAL, mjGRID_BOTTOMLEFT, viewport,
-                    "Left/Right (A/D)\nShift\nUp/Down, 1-9 0 - =\nR\nP\nSpace\nEsc",
-                    "torque\nfine control\nchange level\nrestart\nautopilot on/off\npause\nquit",
+                    "Left/Right (A/D)\nShift\nUp/Down, 1-9 0 - =\nR\nP\nF\nSpace\nEsc",
+                    "torque\nfine control\nchange level\nrestart\nautopilot on/off\nphase plot\npause\nquit",
                     &con);
+
+        if (g_showPhase) drawPhase(g, viewport, con);
 
         const char* status = nullptr;
         if (g.paused) status = "PAUSED";

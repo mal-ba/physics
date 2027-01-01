@@ -11,10 +11,13 @@ BalanceGame/
 │  └─ balance.xml   (모델 템플릿: 난이도 값이 실행 시 채워짐)
 ├─ src/
 │  ├─ levels.h      (난이도 표)
+│  ├─ physics.h     (물리 법칙 해석해: MuJoCo 비의존)
+│  ├─ lab.h         (해석해 vs 시뮬레이션 실험, --lab)
 │  └─ main.cpp
 └─ web/             (브라우저 버전)
    ├─ index.html
-   ├─ physics.js
+   ├─ physics.js    (운동방정식, 게임 규칙)
+   ├─ lab.js        (해석해, 실험, 한계 측정)
    └─ test.js
 ```
 
@@ -81,8 +84,17 @@ build\Release\balance_game.exe
 | ↑ / ↓, 1–9, 0, -, = | 레벨 변경 (0 = Lv10, - = Lv11, = = Lv12) |
 | R | 재시작 |
 | P | 자동 PD 제어 켜기/끄기 (사람 vs 기계) |
+| F | 위상 공간 그래프 켜기/끄기 |
 | Space | 일시정지 |
 | Esc | 종료 |
+
+### 게임 화면의 물리
+- **오른쪽 위: 일-에너지 정리 장부.** `E = ½Iω² + mg(L/2)cosθ`, `ΔE = W_motor + W_damping + W_push`.
+  마지막 줄 `dE - sum W` 가 0 근처면 법칙이 성립한다 (남는 값은 일 적분의 사다리꼴 오차, ΔE의 ~0.1 %).
+- **오른쪽 아래: 위상 공간 (θ, ω).** 궤적과 함께 선형화 다양체 `ω = ∓λθ`, 회복 한계 `±θmax` 를 그린다.
+  초록 선(`ω = −λθ`, 안정 다양체) 위에 올라타면 손을 떼도 똑바로 선 상태로 들어가고,
+  보라 선(`ω = +λθ`) 방향으로는 지수적으로 넘어진다.
+- HUD의 `1/lambda` 는 실제 캡슐 관성 모멘트로 계산한 값이다 (위 표는 가는 막대 근사 `sqrt(3g/2L)`).
 
 HUD는 MuJoCo 폰트가 ASCII만 지원해서 영어로 표시되고, 한국어 레벨 이름은 창 제목에 나옵니다.
 
@@ -90,8 +102,45 @@ HUD는 MuJoCo 폰트가 ASCII만 지원해서 영어로 표시되고, 한국어 
 ```
 build\Release\balance_game.exe --selftest
 ```
-창 없이 각 레벨을 자동 PD 제어로 돌려 클리어 여부를 확인하고,
-제어 없이 넘어지는 시간을 해석해 `acosh(θf/θ0)/λ` 와 비교합니다 (오차 약 1 %).
+창 없이 각 레벨을 자동 PD 제어로 돌려 클리어 여부를 확인한 뒤, 아래 물리 법칙 실험을 모두 실행합니다.
+
+## 물리 법칙 실험실 (`--lab`)
+```
+build\Release\balance_game.exe --lab
+build\Release\balance_game.exe --lab --csv
+```
+MuJoCo 시뮬레이션 결과를 `src/physics.h` 의 해석해와 비교해 PASS/FAIL 표로 출력합니다 (실패 시 종료 코드 1).
+`--csv` 를 주면 보고서용 시계열 `lab_freefall.csv`, `lab_energy.csv`, `lab_pendulum90.csv` 를 저장합니다.
+`(ref)` 줄은 근사식이 얼마나 틀리는지 보여주는 참고값이고 판정하지 않습니다.
+
+| # | 법칙 | 해석해 | 시뮬레이션에서 재는 것 | 측정 오차 |
+|---|---|---|---|---|
+| 1 | 관성 모멘트 + 평행축 정리 | 캡슐 = 원기둥 + 반구 2개, `I = I_cm + md²` | MuJoCo 질량 행렬 `qM` | ~1e-16 |
+| 2 | 회전 운동 방정식 | `Iθ'' = mg(L/2)sinθ + τ − bω` | 무작위 상태 200개의 `qacc` | ~1e-16 |
+| 3 | 역진자 낙하 (비선형 정확 해) | `t = ∫dθ/ω(θ)`, `ω² = 2λ²(cosθ0 − cosθ)` | 0.01 rad → 0.1/0.3/0.8/1.4 rad 도달 시간 | ~1e-6 |
+| 4 | 역학적 에너지 보존 | `E = ½Iω² + mg(L/2)cosθ` 일정 | 10 s 동안 최대 오차 + 장기 표류 (Euler vs RK4) | Euler 4e-3 (누적 없음), RK4 1e-10 |
+| 5 | 일-에너지 정리 | `ΔE = ∫τω dt − ∫bω² dt` | 무작위 토크 + 감쇠 | ~5e-6 |
+| 6 | 진자 주기 (매달림) | `T = 4K(sin(A/2))/ω0`, `ω0 = λ` | 진폭 5°/30°/90°/150° 주기 | ~1e-9 |
+| 7 | 감쇠 진동 | `γ = b/2I`, `ωd = sqrt(ω0² − γ²)` | 극대점 로그 기울기, 간격 | ~5e-6 |
+| 8 | 정적 토크 평형 | `θmax = asin(2τmax/mgL)` | 최대 토크로 세우기, 이분법으로 한계각 | < 0.001° |
+| 9 | 토크 = r × F, 각충격량 | `τ = F·L`, `Δω = J/I` | 막대 끝을 한 스텝 수평으로 침 | ~1e-16 |
+| 10 | 선형화 | 극점 `±λ` | `mjd_transitionFD` 전이 행렬 고유값 | ~5e-6 |
+
+실험으로 확인된 사실:
+- **가는 막대 근사 `I = mL²/3` 는 1.7–6 % 틀린다** (캡슐 끝의 반구 때문, 짧은 막대일수록 큼).
+  이전 `--selftest` 의 낙하 시간 "오차 약 1 %" 는 대부분 이 근사 때문이었고, 캡슐 관성을 쓰면 1e-6 으로 줄어든다.
+- 선형 해 `θ0 cosh(λt)` 는 0.1 rad 까지 0.007 %, 1.4 rad 까지 0.75 % 오차 → 작은 각 근사가 깨지는 지점을 수치로 확인.
+- 작은 진폭 주기 `2π/ω0` 는 30° 에서 1.7 %, 90° 에서 18 %, 150° 에서 76 % 틀린다.
+- 거꾸로 세우면 넘어지는 지수 `λ` 가, 매달면 그대로 진동수 `ω0` 가 된다 (같은 `sqrt(mg(L/2)/I)`).
+- MuJoCo 기본 Euler(반-암시적)는 에너지가 O(dt) 로 출렁이지만 누적되지 않는다(심플렉틱). 게임은 RK4 를 쓴다.
+
+## Linux 빌드 참고
+GCC + MuJoCo 기본 LTO 조합에서 링크가 실패할 수 있습니다. Clang 으로 configure 하면 됩니다.
+```
+sudo apt install libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev
+CC=clang CXX=clang++ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF
+cmake --build build
+```
 
 ## 기획
 자세한 컨셉, 물리 모델, 3주 일정은 [docs/PLAN.md](docs/PLAN.md) 참고.
