@@ -1,151 +1,154 @@
 # Balance Game (MuJoCo + C++)
 
-막대를 똑바로 세우는 3D 균형 게임의 시작 골격입니다.
+A 3D balancing game where you keep a pole upright, with a browser version and a physics lab.
 
-## 폴더 구조
+## Folder structure
 ```
 BalanceGame/
 ├─ CMakeLists.txt
 ├─ README.md
+├─ index.html       (redirects to web/ for GitHub Pages)
 ├─ assets/
-│  └─ balance.xml   (모델 템플릿: 난이도 값이 실행 시 채워짐)
+│  └─ balance.xml   (model template: level values are filled in at run time)
+├─ docs/
+│  └─ PLAN.md       (project plan)
 ├─ src/
-│  ├─ levels.h      (난이도 표)
-│  ├─ physics.h     (물리 법칙 해석해: MuJoCo 비의존)
-│  ├─ lab.h         (해석해 vs 시뮬레이션 실험, --lab)
+│  ├─ levels.h      (difficulty table)
+│  ├─ physics.h     (closed-form physics laws, independent of MuJoCo)
+│  ├─ lab.h         (closed-form vs simulation experiments, --lab)
 │  └─ main.cpp
-└─ web/             (브라우저 버전)
+└─ web/             (browser version)
    ├─ index.html
-   ├─ physics.js    (운동방정식, 게임 규칙)
-   ├─ lab.js        (해석해, 실험, 한계 측정)
+   ├─ physics.js    (equation of motion, game rules)
+   ├─ lab.js        (closed-form solutions, experiments, limit test)
    └─ test.js
 ```
 
-## 웹 버전
-`web/index.html`을 브라우저로 열면 설치나 빌드 없이 실행됩니다 (키보드, 터치 지원). 정적 파일뿐이라 `web` 폴더를 그대로 호스팅하면 됩니다.
+## Web version
+Play it at https://mal-ba.github.io/physics/, or open `web/index.html` in a browser. No install or build is needed, and both keyboard and touch work. It is all static files, so the `web` folder can be hosted as is.
 
-- **한계 측정**: 5초 버틸 때마다 막대가 짧아져 λ만 커집니다. 세 번 실패한 단계의 λc로 반응 시간을 역산합니다.
-  토크 비율, 시작 각, 외란(ω/λ)은 무차원으로 고정해서 단계 사이의 차이는 `λ × 반응 시간`뿐입니다.
-  반응 시간을 아는 가상 플레이어로 검증하면 `1/λc`는 반응 시간에 비례하지만 1.3~1.9배(대체로 1.5배) 크게 나오므로, 화면의 반응 시간은 `1/(1.5 λc)`입니다.
-- **실험실**: 자유 낙하, 진자 주기, 에너지 보존, 일-에너지, 감쇠 진동, 회복 한계각을 해석해와 그래프로 비교하고 CSV로 복사합니다.
-  `--lab`의 관성 모멘트, 운동방정식, 각충격량, 선형화 비교는 뺐습니다. 웹은 그 식으로 직접 계산하므로 자기 자신과 비교하는 셈이라 검증이 되지 않습니다.
-- 물리는 MuJoCo 대신 같은 운동방정식과 RK4 적분을 JS로 옮긴 `web/physics.js`가 계산합니다.
-- 난이도 값을 바꿀 때는 `src/levels.h`와 `web/physics.js`를 함께 고치고 `node web/test.js`로 확인합니다.
-- C++ 버전과 다른 점: 첫 입력 전에는 시작하지 않고, 자동 제어 기록은 최고 기록에 넣지 않습니다.
+- **Limit test (한계 측정)**: each time you hold the pole for 5 seconds it gets shorter, which raises only λ. Your reaction time is estimated from λc, the λ of the stage you fail three times.
+  The torque ratio, starting angle and push (ω/λ) are held constant in dimensionless form, so the only thing that differs between stages is `λ × reaction time`.
+  Tests with virtual players of known reaction time show that `1/λc` is proportional to reaction time but 1.3–1.9 times too large (usually about 1.5), so the reaction time shown on screen is `1/(1.5 λc)`.
+- **Physics lab (실험실)**: plots free fall, pendulum period, energy conservation, work-energy, damped oscillation and the recoverable angle against their closed-form solutions, and copies the data as CSV.
+  The moment of inertia, equation of motion, angular impulse and linearization checks from `--lab` are left out. The web version computes directly from those formulas, so it would only be comparing them with themselves.
+- Physics is computed by `web/physics.js`, a JS port of the same equation of motion and RK4 integration, instead of MuJoCo.
+- When you change level values, edit both `src/levels.h` and `web/physics.js`, then check with `node web/test.js`.
+- Differences from the C++ version: the game does not start until your first input, and autopilot runs do not count towards the best time.
 
-## 사전 준비 (Windows)
-- Visual Studio 2022 + "C++를 사용한 데스크톱 개발" 워크로드
-- CMake (VS에 포함된 버전 사용 가능)
-- 선택: "C++ Clang 도구" (MuJoCo 문서에 따르면 Windows에서는 Clang이 성능이 더 좋았다고 함)
+## Prerequisites (Windows)
+- Visual Studio 2022 with the "Desktop development with C++" workload
+- CMake (the version bundled with VS works)
+- Optional: "C++ Clang tools" (according to the MuJoCo docs, Clang gave better performance on Windows)
 
-## 빌드
-MuJoCo는 `CMakeLists.txt`에서 `3.9.0` 태그로 고정되어 있으며, 첫 configure 시 자동으로 내려받습니다.
+## Build
+MuJoCo is pinned to the `3.9.0` tag in `CMakeLists.txt` and is downloaded automatically on the first configure.
 
 ```
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
 ```
 
-Clang을 쓰려면 다음과 같이 configure 합니다.
+To use Clang, configure like this:
 ```
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T ClangCL
 ```
 
-## 실행
+## Run
 ```
 build\Release\balance_game.exe
 ```
-빌드 시 `assets` 폴더가 실행 파일 옆으로 복사됩니다.
+The build copies the `assets` folder next to the executable.
 
-`build\Release\balance_game.exe 8` 처럼 숫자를 주면 그 레벨부터 시작합니다.
+Pass a number to start from that level, for example `build\Release\balance_game.exe 8`.
 
-## 난이도 (12단계)
-| Lv | 이름 | L [m] | g [m/s²] | 1/λ [s] | 회복 가능 각도 | 입력 지연 | 외란 | 비고 |
+## Difficulty (12 levels)
+| Lv | Name | L [m] | g [m/s²] | 1/λ [s] | Recoverable angle | Input delay | Push | Notes |
 |---|---|---|---|---|---|---|---|---|
-| 1 | 기초 | 1.20 | 5.00 | 0.400 | 전 각도 | 0 ms | 없음 | 자동 보조 60 % |
-| 2 | 초급 | 1.00 | 9.81 | 0.261 | 전 각도 | 0 ms | 없음 | 자동 보조 30 % |
-| 3 | 중급 | 0.80 | 9.81 | 0.233 | 전 각도 | 0 ms | 0.3 rad/s | |
-| 4 | 상급 | 0.65 | 9.81 | 0.210 | 전 각도 | 20 ms | 0.5 rad/s | |
-| 5 | 고급 | 0.50 | 9.81 | 0.184 | 58° | 30 ms | 0.7 rad/s | 회복 불가 영역 등장 |
-| 6 | 심화 | 0.45 | 11.0 | 0.165 | 49° | 40 ms | 0.9 rad/s | |
-| 7 | 최상위 | 0.40 | 13.0 | 0.143 | 41° | 50 ms | 1.0 rad/s | |
-| 8 | 전문가 | 0.35 | 15.0 | 0.125 | 33° | 45 ms | 1.2 rad/s | |
-| 9 | 마스터 | 0.30 | 18.0 | 0.105 | 30° | 40 ms | 1.3 rad/s | |
-| 10 | 그랜드마스터 | 0.25 | 24.79 | 0.082 | 27° | 35 ms | 1.4 rad/s | 목성 중력 |
-| 11 | 전설 | 0.20 | 30.0 | 0.067 | 24° | 30 ms | 1.5 rad/s | |
-| 12 | 신 | 0.15 | 40.0 | 0.050 | 21° | 22 ms | 1.5 rad/s | 사람 반응 시간(~0.2 s)의 1/4 |
+| 1 | Basic (기초) | 1.20 | 5.00 | 0.400 | any angle | 0 ms | none | 60 % assist |
+| 2 | Beginner (초급) | 1.00 | 9.81 | 0.261 | any angle | 0 ms | none | 30 % assist |
+| 3 | Intermediate (중급) | 0.80 | 9.81 | 0.233 | any angle | 0 ms | 0.3 rad/s | |
+| 4 | Upper (상급) | 0.65 | 9.81 | 0.210 | any angle | 20 ms | 0.5 rad/s | |
+| 5 | Advanced (고급) | 0.50 | 9.81 | 0.184 | 58° | 30 ms | 0.7 rad/s | unrecoverable zone appears |
+| 6 | Deep (심화) | 0.45 | 11.0 | 0.165 | 49° | 40 ms | 0.9 rad/s | |
+| 7 | Elite (최상위) | 0.40 | 13.0 | 0.143 | 41° | 50 ms | 1.0 rad/s | |
+| 8 | Expert (전문가) | 0.35 | 15.0 | 0.125 | 33° | 45 ms | 1.2 rad/s | |
+| 9 | Master (마스터) | 0.30 | 18.0 | 0.105 | 30° | 40 ms | 1.3 rad/s | |
+| 10 | Grandmaster (그랜드마스터) | 0.25 | 24.79 | 0.082 | 27° | 35 ms | 1.4 rad/s | Jupiter gravity |
+| 11 | Legend (전설) | 0.20 | 30.0 | 0.067 | 24° | 30 ms | 1.5 rad/s | |
+| 12 | God (신) | 0.15 | 40.0 | 0.050 | 21° | 22 ms | 1.5 rad/s | 1/4 of human reaction time (~0.2 s) |
 
-- **λ = sqrt(3g / 2L)**: 막대가 짧고 중력이 클수록 빨리 넘어진다 (1/λ = 넘어지는 시간 상수).
-- **회복 가능 각도 θmax = asin(2τmax / mgL)**: 이 각도(화면의 빨간 선)를 넘으면 무엇을 해도 넘어진다.
-- **λ · 지연**: 상위 레벨일수록 커진다. 신 레벨(≈0.44)은 내장 PD 자동 제어가 겨우 버티는 한계 근처.
-- 20초 버티면 **클리어**, 레벨별 최고 기록은 `progress.txt`에 저장됩니다.
-- 값 조정은 `src/levels.h`에서 합니다 (웹 버전은 `web/physics.js`도 함께).
+- **λ = sqrt(3g / 2L)**: the shorter the pole and the stronger the gravity, the faster it falls (1/λ = time constant of the fall).
+- **Recoverable angle θmax = asin(2τmax / mgL)**: past this angle (the red line on screen) the pole falls whatever you do.
+- **λ · delay**: grows with level. At the God level (≈0.44) it is close to the limit of what the built-in PD autopilot can hold.
+- Hold for 20 seconds to **clear** a level. Best times per level are saved in `progress.txt`.
+- Tune values in `src/levels.h` (and in `web/physics.js` for the web version).
 
-## 조작
-| 키 | 동작 |
+## Controls
+| Key | Action |
 |---|---|
-| ← / → (A / D) | 토크 |
-| Shift | 미세 조작 (토크 30 %) |
-| ↑ / ↓, 1–9, 0, -, = | 레벨 변경 (0 = Lv10, - = Lv11, = = Lv12) |
-| R | 재시작 |
-| P | 자동 PD 제어 켜기/끄기 (사람 vs 기계) |
-| F | 위상 공간 그래프 켜기/끄기 |
-| Space | 일시정지 |
-| Esc | 종료 |
+| ← / → (A / D) | Torque |
+| Shift | Fine control (30 % torque) |
+| ↑ / ↓, 1–9, 0, -, = | Change level (0 = Lv10, - = Lv11, = = Lv12) |
+| R | Restart |
+| P | PD autopilot on/off (human vs machine) |
+| F | Phase plot on/off |
+| Space | Pause |
+| Esc | Quit |
 
-### 게임 화면의 물리
-- **오른쪽 위: 일-에너지 정리 장부.** `E = ½Iω² + mg(L/2)cosθ`, `ΔE = W_motor + W_damping + W_push`.
-  마지막 줄 `dE - sum W` 가 0 근처면 법칙이 성립한다 (남는 값은 일 적분의 사다리꼴 오차, ΔE의 ~0.1 %).
-- **오른쪽 아래: 위상 공간 (θ, ω).** 궤적과 함께 선형화 다양체 `ω = ∓λθ`, 회복 한계 `±θmax` 를 그린다.
-  초록 선(`ω = −λθ`, 안정 다양체) 위에 올라타면 손을 떼도 똑바로 선 상태로 들어가고,
-  보라 선(`ω = +λθ`) 방향으로는 지수적으로 넘어진다.
-- HUD의 `1/lambda` 는 실제 캡슐 관성 모멘트로 계산한 값이다 (위 표는 가는 막대 근사 `sqrt(3g/2L)`).
+### Physics on the game screen
+- **Top right: work-energy ledger.** `E = ½Iω² + mg(L/2)cosθ`, `ΔE = W_motor + W_damping + W_push`.
+  The law holds when the last line, `dE - sum W`, is close to 0 (what remains is trapezoidal error in the work integral, ~0.1 % of ΔE).
+- **Bottom right: phase space (θ, ω).** Shows the trajectory with the linearized manifolds `ω = ∓λθ` and the recovery limits `±θmax`.
+  On the green line (`ω = −λθ`, the stable manifold) the pole glides to upright even if you let go.
+  Along the purple line (`ω = +λθ`) it falls exponentially.
+- `1/lambda` in the HUD uses the actual capsule moment of inertia (the table above uses the thin-rod approximation `sqrt(3g/2L)`).
 
-HUD는 MuJoCo 폰트가 ASCII만 지원해서 영어로 표시되고, 한국어 레벨 이름은 창 제목에 나옵니다.
+The HUD is in English because MuJoCo fonts only support ASCII. The Korean level name appears in the window title.
 
-## 자체 검증
+## Self-test
 ```
 build\Release\balance_game.exe --selftest
 ```
-창 없이 각 레벨을 자동 PD 제어로 돌려 클리어 여부를 확인한 뒤, 아래 물리 법칙 실험을 모두 실행합니다.
+Runs every level without a window under the PD autopilot to check that it can be cleared, then runs all the physics experiments below.
 
-## 물리 법칙 실험실 (`--lab`)
+## Physics law lab (`--lab`)
 ```
 build\Release\balance_game.exe --lab
 build\Release\balance_game.exe --lab --csv
 ```
-MuJoCo 시뮬레이션 결과를 `src/physics.h` 의 해석해와 비교해 PASS/FAIL 표로 출력합니다 (실패 시 종료 코드 1).
-`--csv` 를 주면 보고서용 시계열 `lab_freefall.csv`, `lab_energy.csv`, `lab_pendulum90.csv` 를 저장합니다.
-`(ref)` 줄은 근사식이 얼마나 틀리는지 보여주는 참고값이고 판정하지 않습니다.
+Compares MuJoCo simulation results with the closed-form solutions in `src/physics.h` and prints a PASS/FAIL table (exit code 1 on any failure).
+With `--csv` it also saves time series for reports: `lab_freefall.csv`, `lab_energy.csv` and `lab_pendulum90.csv`.
+Lines marked `(ref)` show how far off an approximation is. They are for reference and are not judged.
 
-| # | 법칙 | 해석해 | 시뮬레이션에서 재는 것 | 측정 오차 |
+| # | Law | Closed form | Measured in simulation | Measured error |
 |---|---|---|---|---|
-| 1 | 관성 모멘트 + 평행축 정리 | 캡슐 = 원기둥 + 반구 2개, `I = I_cm + md²` | MuJoCo 질량 행렬 `qM` | ~1e-16 |
-| 2 | 회전 운동 방정식 | `Iθ'' = mg(L/2)sinθ + τ − bω` | 무작위 상태 200개의 `qacc` | ~1e-16 |
-| 3 | 역진자 낙하 (비선형 정확 해) | `t = ∫dθ/ω(θ)`, `ω² = 2λ²(cosθ0 − cosθ)` | 0.01 rad → 0.1/0.3/0.8/1.4 rad 도달 시간 | ~1e-6 |
-| 4 | 역학적 에너지 보존 | `E = ½Iω² + mg(L/2)cosθ` 일정 | 10 s 동안 최대 오차 + 장기 표류 (Euler vs RK4) | Euler 4e-3 (누적 없음), RK4 1e-10 |
-| 5 | 일-에너지 정리 | `ΔE = ∫τω dt − ∫bω² dt` | 무작위 토크 + 감쇠 | ~5e-6 |
-| 6 | 진자 주기 (매달림) | `T = 4K(sin(A/2))/ω0`, `ω0 = λ` | 진폭 5°/30°/90°/150° 주기 | ~1e-9 |
-| 7 | 감쇠 진동 | `γ = b/2I`, `ωd = sqrt(ω0² − γ²)` | 극대점 로그 기울기, 간격 | ~5e-6 |
-| 8 | 정적 토크 평형 | `θmax = asin(2τmax/mgL)` | 최대 토크로 세우기, 이분법으로 한계각 | < 0.001° |
-| 9 | 토크 = r × F, 각충격량 | `τ = F·L`, `Δω = J/I` | 막대 끝을 한 스텝 수평으로 침 | ~1e-16 |
-| 10 | 선형화 | 극점 `±λ` | `mjd_transitionFD` 전이 행렬 고유값 | ~5e-6 |
+| 1 | Moment of inertia + parallel axis theorem | capsule = cylinder + 2 hemispheres, `I = I_cm + md²` | MuJoCo mass matrix `qM` | ~1e-16 |
+| 2 | Rotational equation of motion | `Iθ'' = mg(L/2)sinθ + τ − bω` | `qacc` at 200 random states | ~1e-16 |
+| 3 | Inverted pendulum fall (exact nonlinear solution) | `t = ∫dθ/ω(θ)`, `ω² = 2λ²(cosθ0 − cosθ)` | time from 0.01 rad to 0.1/0.3/0.8/1.4 rad | ~1e-6 |
+| 4 | Conservation of mechanical energy | `E = ½Iω² + mg(L/2)cosθ` constant | maximum error over 10 s + long-term drift (Euler vs RK4) | Euler 4e-3 (no accumulation), RK4 1e-10 |
+| 5 | Work-energy theorem | `ΔE = ∫τω dt − ∫bω² dt` | random torque + damping | ~5e-6 |
+| 6 | Pendulum period (hanging) | `T = 4K(sin(A/2))/ω0`, `ω0 = λ` | period at amplitudes 5°/30°/90°/150° | ~1e-9 |
+| 7 | Damped oscillation | `γ = b/2I`, `ωd = sqrt(ω0² − γ²)` | log slope and spacing of the peaks | ~5e-6 |
+| 8 | Static torque balance | `θmax = asin(2τmax/mgL)` | limit angle by bisection, raising the pole at maximum torque | < 0.001° |
+| 9 | Torque = r × F, angular impulse | `τ = F·L`, `Δω = J/I` | horizontal hit on the pole tip for one step | ~1e-16 |
+| 10 | Linearization | poles `±λ` | eigenvalues of the `mjd_transitionFD` transition matrix | ~5e-6 |
 
-실험으로 확인된 사실:
-- **가는 막대 근사 `I = mL²/3` 는 1.7–6 % 틀린다** (캡슐 끝의 반구 때문, 짧은 막대일수록 큼).
-  이전 `--selftest` 의 낙하 시간 "오차 약 1 %" 는 대부분 이 근사 때문이었고, 캡슐 관성을 쓰면 1e-6 으로 줄어든다.
-- 선형 해 `θ0 cosh(λt)` 는 0.1 rad 까지 0.007 %, 1.4 rad 까지 0.75 % 오차 → 작은 각 근사가 깨지는 지점을 수치로 확인.
-- 작은 진폭 주기 `2π/ω0` 는 30° 에서 1.7 %, 90° 에서 18 %, 150° 에서 76 % 틀린다.
-- 거꾸로 세우면 넘어지는 지수 `λ` 가, 매달면 그대로 진동수 `ω0` 가 된다 (같은 `sqrt(mg(L/2)/I)`).
-- MuJoCo 기본 Euler(반-암시적)는 에너지가 O(dt) 로 출렁이지만 누적되지 않는다(심플렉틱). 게임은 RK4 를 쓴다.
+What the experiments confirmed:
+- **The thin-rod approximation `I = mL²/3` is off by 1.7–6 %** (because of the hemispheres at the capsule ends; worse for shorter poles).
+  Most of the "about 1 % error" in fall time reported by the earlier `--selftest` came from this approximation. With the capsule inertia it drops to 1e-6.
+- The linear solution `θ0 cosh(λt)` is off by 0.007 % up to 0.1 rad and 0.75 % up to 1.4 rad, which shows numerically where the small-angle approximation breaks down.
+- The small-amplitude period `2π/ω0` is off by 1.7 % at 30°, 18 % at 90° and 76 % at 150°.
+- The exponent `λ` at which the upright pole falls becomes the oscillation frequency `ω0` when the pole hangs (the same `sqrt(mg(L/2)/I)`).
+- With MuJoCo's default (semi-implicit) Euler, energy oscillates by O(dt) but does not accumulate (symplectic). The game uses RK4.
 
-## Linux 빌드 참고
-GCC + MuJoCo 기본 LTO 조합에서 링크가 실패할 수 있습니다. Clang 으로 configure 하면 됩니다.
+## Linux build notes
+Linking can fail with GCC and MuJoCo's default LTO. Configuring with Clang fixes it.
 ```
 sudo apt install libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev
 CC=clang CXX=clang++ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF
 cmake --build build
 ```
 
-## 기획
-자세한 컨셉, 물리 모델, 3주 일정은 [docs/PLAN.md](docs/PLAN.md) 참고.
+## Plan
+See [docs/PLAN.md](docs/PLAN.md) for the full concept, physics model and 3-week schedule.
