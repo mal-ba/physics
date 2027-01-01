@@ -3,7 +3,8 @@
   {이름} 자리표시자는 src/levels.h 의 난이도 값으로 실행 시 치환됩니다.
 -->
 <mujoco model="balance">
-  <option timestep="0.002" gravity="0 0 -{GRAVITY}">
+  <!-- RK4: 에너지 오차 O(dt^4) → HUD 의 일-에너지 정리 잔차가 거의 0 -->
+  <option timestep="0.002" gravity="0 0 -{GRAVITY}" integrator="RK4">
     <flag contact="disable"/>
   </option>
   <visual>
